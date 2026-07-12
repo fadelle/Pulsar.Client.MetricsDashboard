@@ -1,0 +1,73 @@
+@inject PulsarMetricsDashboardState DashboardState
+@implements IDisposable
+
+<div class="brand-block">
+    <div class="brand-mark">PM</div>
+    <div>
+        <div class="brand-title">Pulsar Metrics</div>
+        <div class="brand-subtitle">App instance dashboard</div>
+    </div>
+</div>
+
+<div class="sidebar-section-label">Services</div>
+
+@if (DashboardState.Services.Count == 0)
+{
+    <div class="empty-services">No services configured.</div>
+}
+else
+{
+    <nav class="service-list" aria-label="Configured services">
+        @foreach (var service in DashboardState.Services)
+        {
+            var isActive = DashboardState.SelectedService?.Name == service.Name;
+            <button type="button"
+                    class="service-item @(isActive ? "active" : null)"
+                    title="@service.PulsarMetricsApi"
+                    @onclick="() => SelectServiceAsync(service)">
+                <span class="service-dot @(isActive ? "active" : null)"></span>
+                <span class="service-copy">
+                    <span class="service-name">@service.Name</span>
+                    <span class="service-url">@service.PulsarMetricsApi</span>
+                </span>
+            </button>
+        }
+    </nav>
+}
+
+<div class="sidebar-section-label">Views</div>
+<nav class="view-list" aria-label="Metrics views">
+    <NavLink class="view-link" href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+    <NavLink class="view-link" href="topics">Topics</NavLink>
+    <NavLink class="view-link" href="producers">Producers</NavLink>
+    <NavLink class="view-link" href="consumers">Consumers</NavLink>
+</nav>
+
+<div class="sidebar-footer">
+    <div class="sidebar-section-label">Connection</div>
+    <div class="connection-pill @(DashboardState.IsLiveConnected ? "connected" : "disconnected")">
+        @DashboardState.ConnectionState
+    </div>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        DashboardState.Changed += OnDashboardChanged;
+    }
+
+    private async Task SelectServiceAsync(PulsarMetricsServiceOptions service)
+    {
+        await DashboardState.SelectServiceAsync(service);
+    }
+
+    private void OnDashboardChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        DashboardState.Changed -= OnDashboardChanged;
+    }
+}

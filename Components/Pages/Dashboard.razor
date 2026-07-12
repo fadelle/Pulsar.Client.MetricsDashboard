@@ -1,0 +1,137 @@
+@page "/"
+@inject PulsarMetricsDashboardState DashboardState
+@implements IDisposable
+
+<PageTitle>Pulsar Metrics Dashboard</PageTitle>
+
+<section class="dashboard-header">
+    <div>
+        <p class="eyebrow">Selected service</p>
+        <h1>@(DashboardState.SelectedService?.Name ?? "Pulsar Metrics Dashboard")</h1>
+        <p class="header-subtitle">@(DashboardState.SelectedService?.PulsarMetricsApi ?? "Configure services in appsettings.json to begin.")</p>
+    </div>
+    <div class="header-actions">
+        @if (DashboardState.Snapshot is not null)
+        {
+            <button type="button" class="action-button capture-toggle @(DashboardState.Snapshot.Settings.CaptureLastMessage ? "is-on" : "")" title="Toggle last message capture in the selected backend service" @onclick="ToggleLastMessageCaptureAsync" disabled="@IsBusy">
+                @(DashboardState.Snapshot.Settings.CaptureLastMessage ? "Capture messages on" : "Capture messages off")
+            </button>
+        }
+        <button type="button" class="action-button" title="Reset all runtime counters" @onclick="ResetCountersAsync" disabled="@IsBusy">Reset counters</button>
+        <button type="button" class="icon-button" title="Refresh snapshot" @onclick="RefreshAsync" disabled="@IsBusy">
+            <span aria-hidden="true">R</span>
+        </button>
+    </div>
+</section>
+
+<DashboardStatus State="DashboardState" />
+
+@if (DashboardState.Snapshot is not null)
+{
+    var summary = DashboardState.Snapshot.Summary;
+    var activeTopics = DashboardState.Topics
+        .OrderByDescending(topic => topic.LastActiveAt)
+        .Take(8)
+        .ToArray();
+
+    <section class="metric-grid" aria-label="Metrics summary">
+        <MetricCard Label="Active topics" Value="@summary.ActiveTopics.ToString("N0")" />
+        <MetricCard Label="Messages received" Value="@summary.ReceivedCount.ToString("N0")" />
+        <MetricCard Label="Messages acked" Value="@summary.AckedCount.ToString("N0")" />
+        <MetricCard Label="Batches received" Value="@summary.ReceivedBatchCount.ToString("N0")" />
+        <MetricCard Label="Batch messages" Value="@summary.ReceivedBatchMessageCount.ToString("N0")" />
+        <MetricCard Label="Consume TPS" Value="@summary.CurrentConsumeTps.ToString("N2")" />
+        <MetricCard Label="Batch TPS" Value="@summary.CurrentBatchTps.ToString("N2")" />
+        <MetricCard Label="Avg batch size" Value="@summary.AverageReceivedBatchSize.ToString("N2")" />
+        <MetricCard Label="Failed" Value="@summary.FailedCount.ToString("N0")" Tone="danger" />
+    </section>
+
+    <section class="dashboard-section">
+        <div class="section-heading">
+            <div>
+                <h2>Most recent topics</h2>
+                <p>Latest active topics from the selected app instance.</p>
+            </div>
+            <div class="snapshot-time">Updated @FormatDate(DashboardState.Snapshot.CreatedAt)</div>
+        </div>
+
+        @if (activeTopics.Length == 0)
+        {
+            <div class="empty-table">No topics have been registered or observed yet.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="topics-table compact-table">
+                    <thead>
+                        <tr>
+                            <th>Topic</th>
+                            <th>Source type</th>
+                            <th>Creation status</th>
+                            <th>Creation time</th>
+                            <th>Produce TPS</th>
+                            <th>Consume TPS</th>
+                            <th>Produced</th>
+                            <th>Received</th>
+                            <th>Acked</th>
+                            <th>In flight</th>
+                            <th>Last active</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var topic in activeTopics)
+                        {
+                            <tr>
+                                <td class="topic-cell"><div class="topic-name">@topic.Topic</div></td>
+                                <td>@FormatStatus(topic.TopicMetricsCreationType)</td>
+                                <td>@FormatStatus(topic.TopicCreationStatus)</td>
+                                <td>@FormatDate(topic.TopicCreationTime)</td>
+                                <td>@topic.CurrentProduceTps.ToString("N2")</td>
+                                <td>@topic.CurrentConsumeTps.ToString("N2")</td>
+                                <td>@topic.ProducedCount.ToString("N0")</td>
+                                <td>@topic.ReceivedCount.ToString("N0")</td>
+                                <td>@topic.AckedCount.ToString("N0")</td>
+                                <td>@topic.InFlightCount.ToString("N0")</td>
+                                <td>@FormatDate(topic.LastActiveAt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private bool IsBusy => DashboardState.SelectedService is null || DashboardState.IsLoading || DashboardState.IsResetting || DashboardState.IsUpdatingSettings;
+
+    protected override async Task OnInitializedAsync()
+    {
+        DashboardState.Changed += OnDashboardChanged;
+        await DashboardState.InitializeAsync();
+    }
+
+    private async Task RefreshAsync() => await DashboardState.RefreshAsync();
+
+    private async Task ResetCountersAsync() => await DashboardState.ResetCountersAsync();
+
+    private async Task ToggleLastMessageCaptureAsync()
+    {
+        if (DashboardState.Snapshot is null)
+            return;
+
+        await DashboardState.SetLastMessageCaptureAsync(!DashboardState.Snapshot.Settings.CaptureLastMessage);
+    }
+
+    private static string FormatDate(DateTimeOffset? value) => value?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "-";
+
+    private static string FormatStatus(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private void OnDashboardChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => DashboardState.Changed -= OnDashboardChanged;
+}
+
+
+
+

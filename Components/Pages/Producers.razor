@@ -1,0 +1,99 @@
+@page "/producers"
+@inject PulsarMetricsDashboardState DashboardState
+@implements IDisposable
+
+<PageTitle>Producers - Pulsar Metrics</PageTitle>
+
+<section class="dashboard-header">
+    <div>
+        <p class="eyebrow">Producers</p>
+        <h1>@(DashboardState.SelectedService?.Name ?? "Producers")</h1>
+        <p class="header-subtitle">Local producer registrations observed inside the selected app instance.</p>
+    </div>
+    <div class="header-actions">
+        <button type="button" class="icon-button" title="Refresh snapshot" @onclick="RefreshAsync" disabled="@(DashboardState.SelectedService is null || DashboardState.IsLoading)">R</button>
+    </div>
+</section>
+
+<DashboardStatus State="DashboardState" />
+
+@if (DashboardState.Snapshot is not null)
+{
+    var topics = DashboardState.Topics
+        .Where(topic => topic.LocalProducerCount > 0 || topic.LocalProducerScopes.Count > 0)
+        .OrderByDescending(topic => topic.LocalProducerCount)
+        .ThenBy(topic => topic.Topic)
+        .ToArray();
+
+    <section class="dashboard-section">
+        <div class="section-heading">
+            <div>
+                <h2>Local producers by topic</h2>
+                <p>@topics.Sum(topic => topic.LocalProducerCount).ToString("N0") local producer registrations across @topics.Length topics.</p>
+            </div>
+            <div class="snapshot-time">Updated @FormatDate(DashboardState.Snapshot.CreatedAt)</div>
+        </div>
+
+        @if (topics.Length == 0)
+        {
+            <div class="empty-table">No local producers are registered for this app instance yet.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="topics-table producer-table">
+                    <thead>
+                        <tr>
+                            <th>Topic</th>
+                            <th>Local producers</th>
+                            <th>Producer scopes</th>
+                            <th>Produced</th>
+                            <th>Last produced message</th>
+                            <th>Produce TPS</th>
+                            <th>Last produced</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var topic in topics)
+                        {
+                            <tr>
+                                <td class="topic-cell"><div class="topic-name">@topic.Topic</div></td>
+                                <td>@topic.LocalProducerCount.ToString("N0")</td>
+                                <td class="wide-text">@FormatList(topic.LocalProducerScopes)</td>
+                                <td>@topic.ProducedCount.ToString("N0")</td>
+                                <td class="message-cell"><pre>@FormatMessage(topic.LastProducedMessage)</pre></td>
+                                <td>@topic.CurrentProduceTps.ToString("N2")</td>
+                                <td>@FormatDate(topic.LastProducedAt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        DashboardState.Changed += OnDashboardChanged;
+        await DashboardState.InitializeAsync();
+    }
+
+    private async Task RefreshAsync() => await DashboardState.RefreshAsync();
+
+    private static string FormatDate(DateTimeOffset? value) => value?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "-";
+
+    private static string FormatMessage(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string FormatList(IReadOnlyCollection<string> values) => values.Count == 0 ? "-" : string.Join(", ", values);
+
+    private void OnDashboardChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => DashboardState.Changed -= OnDashboardChanged;
+}
+
+
+
+
+

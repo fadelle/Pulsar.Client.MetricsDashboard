@@ -1,0 +1,135 @@
+@page "/topics"
+@inject PulsarMetricsDashboardState DashboardState
+@implements IDisposable
+
+<PageTitle>Topics - Pulsar Metrics</PageTitle>
+
+<section class="dashboard-header">
+    <div>
+        <p class="eyebrow">Topics</p>
+        <h1>@(DashboardState.SelectedService?.Name ?? "Topics")</h1>
+        <p class="header-subtitle">Topic counters, TPS, local registrations, and activity timestamps.</p>
+    </div>
+    <div class="header-actions">
+        <button type="button" class="action-button" title="Reset all runtime counters" @onclick="ResetCountersAsync" disabled="@IsBusy">Reset counters</button>
+        <button type="button" class="icon-button" title="Refresh snapshot" @onclick="RefreshAsync" disabled="@IsBusy">R</button>
+    </div>
+</section>
+
+<DashboardStatus State="DashboardState" />
+
+@if (DashboardState.Snapshot is not null)
+{
+    var topics = DashboardState.Topics.OrderByDescending(topic => topic.LastActiveAt).ThenBy(topic => topic.Topic).ToArray();
+
+    <section class="dashboard-section">
+        <div class="section-heading">
+            <div>
+                <h2>Topics</h2>
+                <p>@topics.Length topic snapshots from this app instance.</p>
+            </div>
+            <div class="snapshot-time">Updated @FormatDate(DashboardState.Snapshot.CreatedAt)</div>
+        </div>
+
+        @if (topics.Length == 0)
+        {
+            <div class="empty-table">No topics have been registered or observed yet.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="topics-table">
+                    <thead>
+                        <tr>
+                            <th>Topic</th>
+                            <th>Source type</th>
+                            <th>Creation status</th>
+                            <th>Creation time</th>
+                            <th>Produce TPS</th>
+                            <th>Consume TPS</th>
+                            <th>Produced</th>
+                            <th>Received</th>
+                            <th>Last produced message</th>
+                            <th>Last received message</th>
+                            <th>Acked</th>
+                            <th>Failed</th>
+                            <th>In flight</th>
+                            <th>Producers</th>
+                            <th>Consumers</th>
+                            <th>Last active</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var topic in topics)
+                        {
+                            <tr>
+                                <td class="topic-cell">
+                                    <div class="topic-name">@topic.Topic</div>
+                                    <div class="topic-meta">@FormatRegistrations(topic)</div>
+                                </td>
+                                <td>@FormatStatus(topic.TopicMetricsCreationType)</td>
+                                <td>@FormatStatus(topic.TopicCreationStatus)</td>
+                                <td>@FormatDate(topic.TopicCreationTime)</td>
+                                <td>@topic.CurrentProduceTps.ToString("N2")</td>
+                                <td>@topic.CurrentConsumeTps.ToString("N2")</td>
+                                <td>@topic.ProducedCount.ToString("N0")</td>
+                                <td>@topic.ReceivedCount.ToString("N0")</td>
+                                <td class="message-cell"><pre>@FormatMessage(topic.LastProducedMessage)</pre></td>
+                                <td class="message-cell"><pre>@FormatMessage(topic.LastReceivedMessage)</pre></td>
+                                <td>@topic.AckedCount.ToString("N0")</td>
+                                <td>@topic.FailedCount.ToString("N0")</td>
+                                <td>@topic.InFlightCount.ToString("N0")</td>
+                                <td>@topic.LocalProducerCount.ToString("N0")</td>
+                                <td>@topic.LocalConsumerCount.ToString("N0")</td>
+                                <td>@FormatDate(topic.LastActiveAt)</td>
+                                <td><button type="button" class="table-action" title="Reset this topic counters" @onclick="() => ResetTopicCountersAsync(topic.Topic)" disabled="@IsBusy">Reset</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private bool IsBusy => DashboardState.SelectedService is null || DashboardState.IsLoading || DashboardState.IsResetting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        DashboardState.Changed += OnDashboardChanged;
+        await DashboardState.InitializeAsync();
+    }
+
+    private async Task RefreshAsync() => await DashboardState.RefreshAsync();
+
+    private async Task ResetCountersAsync() => await DashboardState.ResetCountersAsync();
+
+    private async Task ResetTopicCountersAsync(string topic) => await DashboardState.ResetTopicCountersAsync(topic);
+
+    private static string FormatDate(DateTimeOffset? value) => value?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "-";
+
+    private static string FormatMessage(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string FormatStatus(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string FormatRegistrations(TopicMetricsSnapshot topic)
+    {
+        var producers = topic.LocalProducerScopes.Count == 0 ? "no producer scopes" : string.Join(", ", topic.LocalProducerScopes);
+        var consumers = topic.LocalConsumerHandlers.Count == 0 ? "no consumer handlers" : string.Join(", ", topic.LocalConsumerHandlers);
+        return $"{producers} | {consumers}";
+    }
+
+    private void OnDashboardChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => DashboardState.Changed -= OnDashboardChanged;
+}
+
+
+
+
+
+
+
+

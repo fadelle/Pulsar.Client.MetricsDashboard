@@ -1,0 +1,18 @@
+@if (!string.IsNullOrWhiteSpace(State.Error))
+{
+    <div class="status-banner warning">@State.Error</div>
+}
+
+@if (State.Services.Count == 0)
+{
+    <div class="status-banner">Add one or more services under PulsarMetricsDashboard:Services in appsettings.json.</div>
+}
+else if (State.Snapshot is null)
+{
+    <div class="loading-panel">Loading metrics snapshot...</div>
+}
+
+@code {
+    [Parameter]
+    public PulsarMetricsDashboardState State { get; set; } = default!;
+}
